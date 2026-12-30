@@ -20,11 +20,17 @@ else
 SIM_BUILD				= sim_build/gl
 COMPILE_ARGS    += -DGL_TEST
 COMPILE_ARGS    += -DFUNCTIONAL
-COMPILE_ARGS    += -DUSE_POWER_PINS
 COMPILE_ARGS    += -DSIM
-COMPILE_ARGS    += -DUNIT_DELAY=\#1
-VERILOG_SOURCES += $(PDK_ROOT)/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/verilog/primitives.v
-VERILOG_SOURCES += $(PDK_ROOT)/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/verilog/gf180mcu_fd_sc_mcu7t5v0.v
+# Cell models: the I/O cells of the PDK in $(PDK) and the standard cell library $(SCL)
+# (sg13cmos5l7t, Michael Bell's seven-track library, in the pdk/ overlay: make -C harden pdk,
+# PDK_ROOT = that overlay; the PDK's own library is sg13cmos5l_stdcell)
+PDK ?= ihp-sg13cmos5l
+SCL ?= sg13cmos5l7t
+PDK_CELL_PREFIX = $(patsubst ihp-%,%,$(PDK))
+PDK_LIBS_REF = $(PDK_ROOT)/$(PDK)/libs.ref
+VERILOG_SOURCES += $(PDK_LIBS_REF)/$(PDK_CELL_PREFIX)_io/verilog/$(PDK_CELL_PREFIX)_io.v
+VERILOG_SOURCES += $(wildcard $(PDK_LIBS_REF)/$(SCL)/verilog/*_udp.v)
+VERILOG_SOURCES += $(PDK_LIBS_REF)/$(SCL)/verilog/$(SCL).v
 
 # this gets copied in by the GDS action workflow
 VERILOG_SOURCES += $(PWD)/gate_level_netlist.v

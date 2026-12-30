@@ -1,10 +1,10 @@
 # The design on the Tiny Tapeout FPGA breakout (iCE40UP5K, FabricFox pinout):
-#   make                 build/tt_um_pettit_micro_maze.bin   (yosys, nextpnr-ice40, icepack: OSS CAD Suite on the PATH)
+#   make                 build/tt_um_pettit_micro_maze_7t.bin   (yosys, nextpnr-ice40, icepack: OSS CAD Suite on the PATH)
 #   make upload          copy it to the board's /bitstreams (mpremote, PORT=/dev/cu.usbmodem...)
 # tt-support-tools' tt_fpga.py does the same for full-size projects; its top
 # has the uio and ena ports that a micro tile project does not.
-NAME = tt_um_pettit_micro_maze
-SRC = ../src/$(NAME).v
+NAME = tt_um_pettit_micro_maze_7t
+SRC = ../src/tt_um_pettit_micro_maze.v     # the module $(NAME) in it
 FREQ ?= 25.175
 PORT ?= auto
 B = build

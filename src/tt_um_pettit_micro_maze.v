@@ -2,9 +2,11 @@
  * Copyright (c) 2026 Ken Pettit
  * SPDX-License-Identifier: Apache-2.0
  *
- * tt_um_pettit_micro_maze - an endless maze scrolling across a VGA display,
- * for the Tiny Tapeout micro tile (151.20 x 66.64 um of gf180mcu; clk, rst_n,
- * ui_in and uo_out only).
+ * tt_um_pettit_micro_maze_7t - an endless maze scrolling across a VGA display,
+ * for the Tiny Tapeout micro tile (clk, rst_n, ui_in and uo_out only): the
+ * gf180mcu design (ttgf26e-um-pettit-micro-maze) unchanged, hardened on IHP
+ * sg13cmos5l in Michael Bell's seven-track cell library for the lower right
+ * micro slot of the 7T projects tile (ttihp27a-um-pettit-7t-projects).
  *
  * 640x480 at 60 Hz from a 25.175 MHz clock (25 MHz works on most monitors),
  * on the TinyVGA Pmod pinout, in one of four colours on one of four.
@@ -22,7 +24,7 @@
 
 `default_nettype none
 
-module tt_um_pettit_micro_maze (
+module tt_um_pettit_micro_maze_7t (
     input  wire [7:0] ui_in,    // Dedicated inputs
     output wire [7:0] uo_out,   // Dedicated outputs
     input  wire       clk,      // clock

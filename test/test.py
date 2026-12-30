@@ -5,11 +5,13 @@ little more (the picture moves at the end of a frame), then a frame and more
 in other colours with big cells, a frame held, and two frames of the other
 mazes and colours, then the VGA timing."""
 import os
+import random
 import sys
 
 import cocotb
 from cocotb.clock import Clock
-from cocotb.triggers import ClockCycles, FallingEdge
+from cocotb.handle import HierarchyObject
+from cocotb.triggers import ClockCycles, FallingEdge, Timer
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
 import maze  # noqa: E402
@@ -17,11 +19,50 @@ import maze  # noqa: E402
 FRAME = 800 * 525
 
 
+async def init_flops(dut):
+    """Gate level: every flop of the netlist still X gets a pseudo-random power-up value
+    (GL_INIT_SEED, default 1; 0 = all zeros), a nanosecond before the first clock edge.  A
+    synchronous reset that ABC folds into a flop's own cone (D = q & !q under reset) never
+    clears X in four-state simulation, although every real power-up value does: the
+    TTLC-lite's fetch counter stayed X forever (ttihp27a-um-pettit-7t-projects, HARDEN.md),
+    and a bench that passes without this does so by the luck of its logic's shape.  The 7T
+    cells' `reg Q` takes the deposit and so does the PDK cells' UDP-driven Q (the PDK shmoo's
+    34 flops, s3); at RTL there is no Q pin and nothing happens.  Idempotent: a flop that
+    already has a value is left alone."""
+    if os.environ.get("GATES") != "yes":
+        return
+    seed = int(os.environ.get("GL_INIT_SEED", "1"))
+    rnd = random.Random(seed)
+    n = 0
+
+    def walk(h):
+        nonlocal n
+        for c in h:
+            try:
+                q = c.Q
+            except AttributeError:
+                if isinstance(c, HierarchyObject):
+                    walk(c)                 # a sub-tile of a container
+                continue
+            try:
+                if not q.value.is_resolvable:
+                    q.value = rnd.getrandbits(1) if seed else 0
+                    n += 1
+            except Exception:
+                pass
+
+    walk(dut.user_project)
+    if n:
+        await Timer(1, unit="ns")       # the values settle through the logic before the first edge
+        dut._log.info("gate level: %d flops initialized (seed %d)", n, seed)
+
+
 @cocotb.test()
 async def test_maze(dut):
-    cocotb.start_soon(Clock(dut.clk, 40, unit="ns").start())
     dut.ui_in.value = 0
     dut.rst_n.value = 0
+    await init_flops(dut)               # gate level: the netlist's power-up values
+    cocotb.start_soon(Clock(dut.clk, 40, unit="ns").start())
     await ClockCycles(dut.clk, 5)
     await FallingEdge(dut.clk)
     dut.rst_n.value = 1

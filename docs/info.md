@@ -6,9 +6,13 @@ sections.
 ## How it works
 
 Micro Maze fills a VGA display with an endless maze that scrolls to the left, the way the ground
-does in a side-scrolling game. It is a Tiny Tapeout **micro tile**: 151.20 x 66.64 um of gf180mcu,
-a quarter of a 1x1 tile, with only `clk`, `rst_n`, `ui_in` and `uo_out`. The whole design is 38
-flip-flops and about 180 gates.
+does in a side-scrolling game. It is a Tiny Tapeout **micro tile**: 86.40 x 68.04 um of IHP
+sg13cmos5l, a quarter of a 1x1 tile, with only `clk`, `rst_n`, `ui_in` and `uo_out`, hardened in
+Michael Bell's seven-track standard cell library (`sg13cmos5l7t`) - the gf180mcu design of
+ttgf26e unchanged. The whole design is 38 flip-flops and about 180 gates, 2223 um2 of the 7T
+cells. On the chip it is the lower right micro slot of the 7T projects tile
+([ttihp27a-um-pettit-7t-projects](https://github.com/kdp1965/ttihp27a-um-pettit-7t-projects)),
+selected with `uio_in[7:6]` = 00.
 
 ![The display](maze.png)
 
@@ -37,8 +41,9 @@ does not move up or down, so the line counter is the row.
 
 ## How to test
 
-Connect a [Tiny VGA Pmod](https://github.com/mole99/tiny-vga) to the output port and a monitor to
-it. Set the clock to 25.175 MHz (25 MHz works on most monitors) and release reset. With all inputs
+Select the tile (`uio_in[7:6]` = 00 on the 7T projects tile), connect a
+[Tiny VGA Pmod](https://github.com/mole99/tiny-vga) to the output port and a monitor to it. Set
+the clock to 25.175 MHz (25 MHz works on most monitors) and release reset. With all inputs
 low the maze is light blue on blue, in cells of 16 x 16 pixels, and scrolls to the left.
 
 | Input | |
