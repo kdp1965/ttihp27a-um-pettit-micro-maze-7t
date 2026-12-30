@@ -14,12 +14,17 @@
  * The maze is the one of the one-line BASIC program
  *     10 PRINT CHR$(205.5+RND(1)); : GOTO 10
  * a grid of cells, each with one of the two diagonals.  Nothing of it is
- * stored: which diagonal a cell has is a hash of its column and its row.
+ * stored: which diagonal a cell has is a hash of its column, its row and
+ * the block of the strip the column is in.
  *
- * The picture is 800 pixels wide and wraps (50 columns of cells of 16 x 16
- * pixels, 30 rows of them on the screen): a counter px that counts the 800
- * clocks of a line as the horizontal counter does.  Once a frame px wraps a
- * clock early, and the picture has moved a pixel to the left.
+ * The picture is 800 pixels wide (50 columns of cells of 16 x 16 pixels, 30
+ * rows of them on the screen): a counter px that counts the 800 clocks of a
+ * line as the horizontal counter does.  Once a frame px wraps a clock early,
+ * and the picture has moved a pixel to the left.  What comes in from the
+ * right is the next block of the strip: the pixels after px's wrap in a line
+ * are hashed with the next state of a 16-bit LFSR, which steps once the
+ * whole picture has scrolled through (every 799 frames).  The strip repeats
+ * after 65535 blocks, ten days at 60 Hz.
  */
 
 `default_nettype none
@@ -63,6 +68,28 @@ module tt_um_pettit_micro_maze_7t (
     end
   end
 
+  // -------------------------------------------------------------- the block
+  // A 16-bit LFSR (x^16 + x^14 + x^13 + x^11 + 1, maximal) is the block's
+  // name in the hash.  Within a line the pixels after px's wrap belong to the
+  // next block: wrapped says so.  The LFSR steps on the line that wraps twice,
+  // the last line of the frame whose first pixel is 798: from the next frame
+  // on the whole picture is the next block.
+  reg  [15:0] lfsr;
+  reg         wrapped;
+  wire        lfsr_fb = lfsr[15] ^ lfsr[13] ^ lfsr[12] ^ lfsr[10];
+  wire [10:0] blk     = wrapped ? {lfsr[9:0], lfsr_fb} : lfsr[10:0];
+
+  always @(posedge clk) begin
+    if (!rst_n) begin
+      lfsr    <= 16'hACE1;
+      wrapped <= 1'b0;
+    end else begin
+      if (h_end) wrapped <= 1'b0;
+      else if (px_wrap) wrapped <= 1'b1;
+      if (px_wrap & h_end & wrapped) lfsr <= {lfsr[14:0], lfsr_fb};
+    end
+  end
+
   wire hs_n   = ~((hc[9:4] >= 6'd41) && (hc[9:4] < 6'd47));   // 656 .. 751
   wire active = ~(hc[9] & (hc[8] | hc[7])) &                  // hc < 640
                 ~(vc[9] | (&vc[8:5]));                        // vc < 480
@@ -75,12 +102,19 @@ module tt_um_pettit_micro_maze_7t (
   wire [2:0] u   = big ? px[4:2] : px[3:1];
   wire [2:0] v   = big ? vc[4:2] : vc[3:1];
 
-  // which diagonal: rotate, OR and XOR over the 11 bits of the cell's place,
-  // then a few products of the result
-  wire [10:0] x = {row, col} ^ {seed[1], 4'b0, seed[0], 3'b0, seed[1], seed[0]};
+  // which diagonal: the 11 bits of the cell's place, with the seed and the
+  // block XORed in, through two rounds of rotate, OR or AND, and XOR, then a
+  // few products of the result.  One round (the gf180 design) is quadratic in
+  // the place, and a quadratic function's differences are affine: cells four
+  // rows apart agreed 70% of the time and the maze was all chevrons.  The
+  // second round makes it degree 4 before the products, and the window's
+  // agreement at every lag up to 6 is within 0.07 of a coin's for all 2048
+  // values of the XORed-in bits (tools/, the search of 2026-12-30).
+  wire [10:0] x = {row, col} ^ {seed[1], 4'b0, seed[0], 3'b0, seed[1], seed[0]} ^ blk;
   `define ROL(w, k) {w[10-(k):0], w[10:11-(k)]}
-  wire [10:0] y = x ^ (`ROL(x, 1) | `ROL(x, 4)) ^ `ROL(x, 7);
-  wire        slash = y[3] ^ (y[0] & y[5]) ^ ((y[2] | y[9]) & y[6]) ^ (y[10] & y[7]);
+  wire [10:0] y = x ^ (`ROL(x, 7) | `ROL(x, 8)) ^ `ROL(x, 2);
+  wire [10:0] z = y ^ (`ROL(y, 1) & `ROL(y, 7));
+  wire        slash = z[5] ^ (z[3] & z[9]) ^ ((z[6] | z[10]) & z[2]) ^ (z[8] & z[7]);
   `undef ROL
 
   // the diagonal, two squares thick

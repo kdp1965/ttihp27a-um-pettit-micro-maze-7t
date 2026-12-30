@@ -3,7 +3,11 @@
 """Every clock of uo_out against tools/maze.py's model: two frames and a
 little more (the picture moves at the end of a frame), then a frame and more
 in other colours with big cells, a frame held, and two frames of the other
-mazes and colours, then the VGA timing."""
+mazes and colours, then the VGA timing.  Then, at RTL, the block step: the
+counters set to the frame that starts at pixel 797 (the 798th frame after
+reset) and three frames checked, over the line that wraps twice and the LFSR
+step; at gate level the registers have no names, and the step is 336 million
+clocks away."""
 import os
 import random
 import sys
@@ -97,3 +101,48 @@ async def test_maze(dut):
     assert len(hs) > 1500 and all(b - a == 800 for a, b in zip(hs, hs[1:])), "HSYNC period"
     assert len(vs) >= 3 and all(b - a == FRAME for a, b in zip(vs, vs[1:])), "VSYNC period"
     assert lit > 100000
+
+
+async def run_frames(dut, m, settings, log):
+    """every clock against the model, as test_maze: returns (clocks, mismatches)"""
+    bad = n = 0
+    for ui, clocks in settings:
+        dut.ui_in.value = ui
+        for _ in range(clocks):
+            await FallingEdge(dut.clk)
+            want = m.step(ui)
+            got = int(dut.uo_out.value)
+            if got != want:
+                bad += 1
+                if bad <= 10:
+                    log.error("clock %d: uo_out %02x, model %02x" % (n, got, want))
+            n += 1
+    return n, bad
+
+
+@cocotb.test(skip=os.environ.get("GATES") == "yes")
+async def test_block_step(dut):
+    dut.ui_in.value = 0
+    dut.rst_n.value = 0
+    cocotb.start_soon(Clock(dut.clk, 40, unit="ns").start())
+    await ClockCycles(dut.clk, 5)
+    await FallingEdge(dut.clk)
+    dut.rst_n.value = 1
+    await FallingEdge(dut.clk)
+    # the state at the start of the frame whose first pixel is 797: two frames on, the
+    # last line wraps twice and the LFSR steps; the model set the same way
+    m = maze.Model()
+    dut.user_project.hc.value = 0
+    dut.user_project.vc.value = 0
+    dut.user_project.px.value = 797
+    dut.user_project.wrapped.value = 0
+    m.hc = m.vc = 0
+    m.px = 797
+    m.wrapped = 0
+    lfsr0 = int(dut.user_project.lfsr.value)
+    assert lfsr0 == maze.LFSR0 and m.lfsr == maze.LFSR0
+    n, bad = await run_frames(dut, m, ((0, 3 * FRAME + 1000), (0x25, 2000)), dut._log)
+    dut._log.info("%d clocks over the block step: %d mismatches; LFSR %04x -> %04x" % (n, bad, lfsr0, int(dut.user_project.lfsr.value)))
+    assert bad == 0
+    assert int(dut.user_project.lfsr.value) == maze.lfsr_next(maze.LFSR0), "the LFSR did not step once"
+    assert int(dut.user_project.px.value) != 797

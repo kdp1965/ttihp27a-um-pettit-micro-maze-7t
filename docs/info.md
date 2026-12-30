@@ -21,11 +21,22 @@ The maze is the one of the one-line BASIC program of the Commodore 64,
     10 PRINT CHR$(205.5+RND(1)); : GOTO 10
 
 a grid of cells, each with one of the two diagonals, chosen at random. Here nothing of it is
-stored and there is no random number generator: which diagonal a cell has is a hash of its column
-and its row. The 11 bits of the cell's place are mixed once (each bit with the OR of two others
-and a third, by exclusive-or), and four small products of the result are added up. The same cell
-gives the same diagonal in every frame, so the picture is steady, and two more inputs to the hash
-select one of four mazes.
+stored: which diagonal a cell has is a hash of its column, its row and the block of the strip the
+column is in. The 11 bits of the cell's place, with the block's bits exclusive-ored in, are mixed
+twice (each bit with the OR of two others and a third, by exclusive-or, then each bit with the
+AND of two others), and four small products of the result are added up. The same cell gives the
+same diagonal in every frame, so the picture is steady, and two more inputs to the hash select
+one of four mazes.
+
+The picture is 800 pixels wide and scrolls to the left; what comes in from the right is the next
+block of the strip. A 16-bit LFSR names the block: it steps once the whole picture has scrolled
+through (every 799 frames, 13 seconds), and within a line the pixels past the picture's wrap are
+hashed with its next state, so the new block grows in from the right with no seam. The strip
+repeats after 65535 blocks, ten days at 60 Hz. The gf180mcu design (ttgf26e) mixed the place
+once and had no block: its maze repeated every 13 seconds and, a quadratic function of the place,
+had cells four rows apart agreeing 70% of the time, chevrons all over. With the second mixing
+round the agreement at every lag up to six cells is within 0.07 of a coin's, for every value of
+the block (the search of 2026-12-30, `tools/`).
 
 A cell is 16 x 16 pixels: 8 x 8 squares of 2 x 2 pixels, with a diagonal two squares thick.
 With `ui[5]` high the cells are 32 x 32 pixels.
@@ -33,11 +44,13 @@ With `ui[5]` high the cells are 32 x 32 pixels.
 ![Big cells, yellow on dark green](maze-big.png)
 
 The display is 640 x 480 at 60 Hz. Two 10-bit counters make the timing. A third, `px`, says where
-in the picture the beam is: the picture is 800 pixels wide (50 columns of cells) and wraps, so
-`px` counts the 800 clocks of a line just as the horizontal counter does. Once a frame, in the
-last line of the vertical blanking, `px` wraps one clock early, and from then on the picture is a
+in the picture the beam is: the picture is 800 pixels wide (50 columns of cells), so `px`
+counts the 800 clocks of a line just as the horizontal counter does. Once a frame, in the last
+line of the vertical blanking, `px` wraps one clock early, and from then on the picture is a
 pixel further to the left: 60 pixels a second, with no position register and no adder. The maze
-does not move up or down, so the line counter is the row.
+does not move up or down, so the line counter is the row. A flop remembers that `px` wrapped in
+this line (the pixels from there on are the next block's), and the LFSR steps on the line that
+wraps twice: the last line of the frame that starts at pixel 798.
 
 ## How to test
 
@@ -57,7 +70,8 @@ low the maze is light blue on blue, in cells of 16 x 16 pixels, and scrolls to t
 The big cells are the even columns and rows of the small maze at twice the size.
 
 `test/` compares every clock of the outputs with a model (`tools/maze.py`) for six frames, at
-RTL and on the hardened netlist. `python3 tools/maze.py frame out.png 0x2a 60` draws frame 60
+RTL and on the hardened netlist, and at RTL three more frames over the block step with the
+counters set to the frame that starts at pixel 797. `python3 tools/maze.py frame out.png 0x2a 60` draws frame 60
 with `ui_in` = 0x2a.
 
 ## External hardware

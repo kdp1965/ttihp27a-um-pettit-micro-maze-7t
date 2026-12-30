@@ -10,9 +10,9 @@ its lower right micro slot, selected with `uio_in[7:6]` = 00). The design synthe
 Build SCL workflow published it; `make -C harden pdk` overlays it on the shuttle's PDK, the
 micro tile's floorplan template is rebuilt on the library's CoreSite7T rows
 (`harden/def_template_7t.py`) and `harden/Makefile` runs LibreLane with `--manual-pdk --scl
-sg13cmos5l7t`, the MicroCPU and ADPCM ports' way. Same Verilog, pins and tests as the
-ttgf26e repository, the top module renamed `tt_um_pettit_micro_maze_7t`; HARDEN.md is the
-log. Nothing here is submitted on its own: the projects tile carries it.
+sg13cmos5l7t`, the MicroCPU and ADPCM ports' way. The pins and the tests are the ttgf26e repository's, the top module renamed
+`tt_um_pettit_micro_maze_7t`; the design has a block LFSR and a second mixing round since
+2026-12-30 (below); HARDEN.md is the log. Nothing here is submitted on its own: the projects tile carries it.
 
 ---
 
@@ -30,10 +30,14 @@ gates in a Tiny Tapeout **micro tile** (`tiles: "micro"`, with only `clk`, `rst_
 **[Open it in the VGA Playground](https://vga-playground.com/?repo=https://github.com/kdp1965/ttgf26e-um-pettit-micro-maze)**: the design running in the browser, with its Verilog beside it.
 
 It is the maze of `10 PRINT CHR$(205.5+RND(1)); : GOTO 10`: a grid of cells, each with one of the
-two diagonals. Nothing of it is stored: which diagonal a cell has is a hash of its column and its
-row. It moves because the counter that says where in the picture the beam is wraps one clock
-early once a frame. The inputs select the two colours, the size of the cells and one of four
-mazes. [The datasheet](docs/info.md) has the details.
+two diagonals. Nothing of it is stored: which diagonal a cell has is a hash of its column, its
+row and the block of the strip the column is in, named by a 16-bit LFSR that steps once the
+picture has scrolled through (the strip repeats after ten days). It moves because the counter
+that says where in the picture the beam is wraps one clock early once a frame. The inputs select
+the two colours, the size of the cells and one of four mazes. [The datasheet](docs/info.md) has
+the details. The gf180mcu design hashed the column and the row only, once: its maze repeated
+every 13 seconds and was all chevrons; the block LFSR and a second mixing round came with the 7T
+port (2026-12-30).
 
 | | |
 |---|---|
