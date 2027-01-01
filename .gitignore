@@ -35,3 +35,5 @@ harden/tt_block_micro_pgvdd_7t.def
 harden/*.done
 harden/chk/
 harden/*.out
+datasheet.pdf
+docs/doc.typ
