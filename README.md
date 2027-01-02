@@ -1,19 +1,18 @@
-# Micro Maze in the 7T library: VGA from a Tiny Tapeout micro tile
+# Micro Maze in the 7T library: VGA from a micro tile
 
 ![](../../workflows/gds/badge.svg) ![](../../workflows/docs/badge.svg) ![](../../workflows/test/badge.svg) ![](../../workflows/fpga/badge.svg)
 
-An endless maze scrolling to the left across a VGA display, from 55 flip-flops and about 300
-gates in a Tiny Tapeout micro tile, 86.40 x 68.04 um of IHP sg13cmos5l. This repository is the
-[ttgf26e Micro Maze](https://github.com/kdp1965/ttgf26e-um-pettit-micro-maze) hardened in
-[Michael Bell's seven-track standard cell library](https://github.com/MichaelBell/ihp-cmos5l-7t)
-(`sg13cmos5l7t`) instead of the PDK's cells, with a block LFSR and a second mixing round added
-on 2026-12-30. It is the third 7T design of the
+An endless maze scrolling to across a VGA display, from 55 flip-flops and about 300
+gates in a Tiny Tapeout micro tile.  This version of MicroMaze is hardened using
+Michael Bell's [seven-track standard cell library](https://github.com/MichaelBell/ihp-cmos5l-7t).
+It is submitted to the ttihp27a shuttle as one of the 7T designs of the
 [7T projects tile](https://github.com/kdp1965/ttihp27a-um-pettit-7t-projects), which carries it
-in its lower right micro slot under select code 00. Nothing here is submitted on its own.
+in its lower right micro slot under select code 00. This tile was not submitted as a standard
+Tiny Tapeout micro-tile since it uses an untested standard cell library.
 
 ![The display](docs/maze.png)
 
-The maze is the one of `10 PRINT CHR$(205.5+RND(1)); : GOTO 10`, a grid of cells that each show
+The maze is the one of BASIC's `10 PRINT CHR$(205.5+RND(1)); : GOTO 10`, a grid of cells that each show
 one of the two diagonals. Nothing of it is stored. Which diagonal a cell shows is a hash of its
 column, its row and the block of the strip it belongs to, and a 16-bit LFSR names the block and
 steps once the picture has scrolled through, so the strip repeats only after ten days. The
@@ -22,10 +21,7 @@ a frame. The inputs select the two colours, the size of the cells and one of fou
 [The datasheet](docs/info.md) describes the hash, the scrolling, the block, the timing and the
 pins.
 
-**[Open the gf180mcu version in the VGA Playground](https://vga-playground.com/?repo=https://github.com/kdp1965/ttgf26e-um-pettit-micro-maze)**:
-the ttgf26e design running in the browser, with its Verilog beside it. That version hashes the
-column and the row only, once, so its maze repeats every 13 seconds and shows the chevrons the
-second mixing round removed.
+**[Open it in the VGA Playground](https://vga-playground.com/?repo=https://github.com/kdp1965/ttihp26a-um-pettit-micro-maze-7t)**.
 
 ## The 7T port
 
