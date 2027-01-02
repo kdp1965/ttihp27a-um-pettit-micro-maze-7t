@@ -1,195 +1,179 @@
-<!---
-This file is used to generate your project datasheet. Please fill in the information below and delete any unused
-sections.
--->
-
 ## How it works
 
-Micro Maze fills a VGA display with an endless maze that scrolls to the left, the way the ground
-does in a side-scrolling game. The maze is the one drawn by the one-line BASIC program of the
-Commodore 64, a grid of cells that each show one of the two diagonals:
+Micro Maze fills a VGA display with an endless maze that scrolls to the left. The maze is the one
+drawn by a famous one-line BASIC program for the Commodore 64, which prints one of two diagonal
+lines at random, forever:
 
     10 PRINT CHR$(205.5+RND(1)); : GOTO 10
 
-The design is a Tiny Tapeout micro tile, 86.40 x 68.04 um of IHP sg13cmos5l, a quarter of a 1x1
-tile, with only a clock, a reset, eight inputs and eight outputs. It is hardened in Michael
-Bell's seven-track standard cell library, `sg13cmos5l7t`
-([ihp-cmos5l-7t](https://github.com/MichaelBell/ihp-cmos5l-7t)). On the chip it occupies the
-lower right micro slot of the
-[7T projects tile](https://github.com/kdp1965/ttihp27a-um-pettit-7t-projects), which connects
-it to the pins when its select code is 00. It is the gf180mcu Micro Maze of ttgf26e with two
-additions: a 16-bit LFSR that names each 800-pixel block of the strip, and a second mixing
-round in the hash.
-
 ![The display](maze.png)
 
-Nothing of the maze is stored. The design consists of:
+The tile has no room to store a picture, so it does not store one. Two counters follow the display's
+beam. From the beam's position the chip works out which maze cell it is in, which diagonal that cell
+has, and whether the current pixel is on the line. It does this again for every pixel of every
+frame.
 
-- Two 10-bit counters for the VGA timing, one for the pixel within the line and one for the
-  line within the frame.
-- A third 10-bit counter, `px`, that says where in the 800-pixel picture the beam is, and
-  whose early wrap once a frame is what scrolls the picture.
-- A 16-bit LFSR that names the block of the strip on the screen, and one flop that marks the
-  pixels of a line that already belong to the next block.
-- A hash of the cell's column, row, block and a two-bit seed that decides which diagonal the
-  cell shows.
-- A comparator that draws the diagonal two squares thick within the cell, and a colour
-  multiplexer with four maze colours and four background colours.
-- A register on the eight outputs.
+The design has 55 flip-flops: 30 in three counters, 16 in a shift register that keeps the maze from
+repeating, one flag and eight output registers.
 
-In the seven-track cells the whole design is 55 flip-flops and about 300 gates.
-
-### The maze as a hash
-
-Which diagonal a cell shows is a function of the cell's place alone, so the same cell gives
-the same diagonal in every frame and the picture is steady. The place is 11 bits, the cell's
-row and column. The block's name and the seed inputs are exclusive-ored into it, and the
-result goes through two mixing rounds and a few products:
-
-1. The first round combines each bit with the OR of two rotated copies of the word and with a
-   third rotated copy, by exclusive-or.
-2. The second round combines each bit with the AND of two rotated copies of the first round's
-   result, by exclusive-or.
-3. Four small products of the second round's bits are added modulo 2. The sum is the diagonal.
-
-The gf180mcu design had the first round only. One round is quadratic in the place bits, and
-the differences of a quadratic function are affine, so cells four rows apart agreed about 70%
-of the time and the maze was covered in chevrons. The second round raises the degree to four
-before the products. Measured over the 50 x 30 cells of the screen, the agreement between
-cells at every lag up to six cells is now within 0.07 of a coin's, for every one of the 2048
-values the exclusive-ored constant can take. The two seed inputs select one of four mazes by
-changing that constant.
-
-### The scrolling picture
-
-The picture is 800 pixels wide, 50 columns of cells, and a line of the display is 800 clocks
-long. The counter `px` therefore counts the clocks of a line exactly as the horizontal counter
-does, offset from it by the picture's position. Once a frame, in the last line of the vertical
-blanking, `px` wraps one clock early. From then on the picture is one pixel further to the
-left, so it moves 60 pixels a second with no position register and no adder. The maze never
-moves up or down, so the line counter is the row directly. The hold input suppresses the early
-wrap, and the picture stands still.
-
-### The block
-
-What comes in from the right edge as the picture scrolls is the next block of the strip. A
-16-bit maximal LFSR, polynomial x^16 + x^14 + x^13 + x^11 + 1 and reset value 0xACE1, names
-the block, and its low 11 bits are exclusive-ored into the place. Within a line, the pixels
-past the wrap of `px` already belong to the next block, so one flop remembers that `px` wrapped
-in this line and those pixels are hashed with the LFSR's next state. The new block therefore
-grows in from the right pixel by pixel, with no seam. The LFSR steps on the line in which `px`
-wraps twice, which is the last line of the frame whose first pixel is 798. A block lasts 799
-frames, 13 seconds, and the strip repeats after 65535 blocks, ten days at 60 Hz.
-
-### The cells
-
-A cell is 16 x 16 pixels, drawn as 8 x 8 squares of 2 x 2 pixels, and its diagonal is two
-squares thick. The big-cells input doubles everything to 32 x 32 pixels, which shows the even
-columns and rows of the small maze at twice the size.
-
-![Big cells, yellow on dark green](maze-big.png)
-
-### The display timing
-
-The display is 640 x 480 at 60 Hz from a 25.175 MHz clock. Both sync pulses are active low,
-and the eight outputs pass through a register, so every output changes one clock after the
-counters.
-
-| Counter | Visible | Front porch | Sync | Back porch | Total | Notes |
-| :------------- | :--------- | :----------- | :------- | :----------- | :----------- | :-------------------------------- |
-| horizontal | 640 | 16 | 96 | 48 | 800 clocks | HSYNC low for pixels 656 to 751 |
-| vertical | 480 | 10 | 2 | 33 | 525 lines | VSYNC low for lines 490 and 491 |
-
-### The colours
-
-The two colour inputs pick one of four maze colours and one of four background colours. Each
-colour is two bits of red, green and blue, in the order `{R, G, B}`:
-
-| Code | Maze colour | `{R, G, B}` | Background colour | `{R, G, B}` | Notes |
-| :------- | :------------- | :------------- | :---------------- | :------------- | :------------------- |
-| 0 | light blue | `01 01 11` | blue | `00 00 10` | The colours after reset |
-| 1 | white | `11 11 11` | black | `00 00 00` | |
-| 2 | yellow | `11 11 00` | dark green | `00 01 00` | |
-| 3 | green | `00 11 00` | dark red | `01 00 00` | |
-
-Outside the visible area all six colour bits are 0.
-
-### Size on the tile
-
-| Measure | Value | Notes |
-| :------------------ | :------------------------------------ | :-------------------------------------------- |
-| Flip-flops | 55 | 38 in the gf180mcu design, plus the 16 LFSR bits and the block flop |
-| Synthesized | 354 cells, 3448 um2 | ABC's area script |
-| After the flow | 417 cells, 3750 um2 | 75.3% of the micro tile's 4979 um2 core |
-| Hold slack | +0.133 ns | The fast corner |
-| Setup slack | +10.6 ns at a 20 ns clock | The slow corner |
-| Signoff | Every count 0 | LVS, antenna, DRC, slew, fanout and capacitance |
-
-## How to test
-
-The design needs only a VGA Pmod and a monitor:
-
-1. Select the tile. On the 7T projects tile, set the two upper bidirectional pins to 00 while
-   the reset is held low.
-2. Plug a [Tiny VGA Pmod](https://github.com/mole99/tiny-vga) into the output port and connect
-   a VGA monitor to it.
-3. Set the clock to 25.175 MHz.
-4. Release the reset. With all inputs low, the maze is light blue on blue in cells of 16 x 16
-   pixels and scrolls to the left.
-
-**NOTE:** The reset is synchronous. Keep the clock running while the reset is low, for at least
-one rising edge. The reset clears the three counters, the block flop and the LFSR, which
-restarts at 0xACE1, so the picture after a reset is always the same.
-
-**NOTE:** A 25 MHz clock gives a 59.5 Hz frame rate instead of 59.9 Hz, which most monitors accept. The VGA
-timing itself does not depend on the exact clock.
+### Pins
 
 | Input | Function | Notes |
-| :-------- | :------------------------ | :------------------------------------------------ |
-| `ui[1:0]` | the colour of the maze | 0 light blue, 1 white, 2 yellow, 3 green |
-| `ui[3:2]` | the colour behind it | 0 blue, 1 black, 2 dark green, 3 dark red |
-| `ui[4]` | hold | High: the picture stands still |
-| `ui[5]` | big cells | High: cells of 32 x 32 pixels |
-| `ui[7:6]` | maze select | One of four mazes |
+| :-------------- | :------------------------ | :------------------------------------------------ |
+| `ui[1:0]` | Maze color | 0 light blue, 1 white, 2 yellow, 3 green |
+| `ui[3:2]` | Background color | 0 blue, 1 black, 2 dark green, 3 dark red |
+| `ui[4]` | Hold | High stops the scrolling |
+| `ui[5]` | Big cells | High makes the cells 32 x 32 pixels instead of 16 x 16 |
+| `ui[7:6]` | Maze select | Chooses one of four mazes |
+| `uio[7:6]` | Design select | Belong to the shared tile; 00 selects Micro Maze |
+
+The inputs can change at any time and take effect at the next pixel.
 
 | Output | Signal | Notes |
 | :------ | :----- | :------------------------------ |
-| `uo[0]` | R1 | The Tiny VGA Pmod's pinout |
-| `uo[1]` | G1 | |
-| `uo[2]` | B1 | |
+| `uo[0]` | R1 | Red, upper bit |
+| `uo[1]` | G1 | Green, upper bit |
+| `uo[2]` | B1 | Blue, upper bit |
 | `uo[3]` | VSYNC | Active low |
-| `uo[4]` | R0 | |
-| `uo[5]` | G0 | |
-| `uo[6]` | B0 | |
+| `uo[4]` | R0 | Red, lower bit |
+| `uo[5]` | G0 | Green, lower bit |
+| `uo[6]` | B0 | Blue, lower bit |
 | `uo[7]` | HSYNC | Active low |
 
-The inputs are read every clock, so a change takes effect at the next pixel.
+The outputs match the [Tiny VGA Pmod](https://github.com/mole99/tiny-vga).
 
-### The bench and the model
+### Drawing a cell
 
-The Python model `tools/maze.py` reproduces the chip clock for clock, and the cocotb bench in
-`test/` compares every clock of the outputs with it:
+Each cell is 8 x 8 squares, and a square is 2 x 2 pixels. Within a cell, `u` is the column of the
+square and `v` is its row, both from 0 to 7. The pixel belongs to the maze when:
 
-- Running `make` in `test/` simulates the RTL. The first test checks two frames and a little more after
-  reset, a frame in other colours with big cells, a frame held, two frames of the other mazes,
-  and then the VGA timing, about 2.5 million clocks. The second test sets the counters to the
-  frame that starts at pixel 797 and checks three frames across the line that wraps twice and
-  the LFSR step, from 0xACE1 to 0x59C3.
-- Running `make GATES=yes` puts the first test on the hardened netlist with the 7T library's
-  Verilog models. Every flop gets a pseudo-random power-up value first, from the seed
-  `GL_INIT_SEED`, because a synchronous reset never clears an X in four-state simulation. The
-  block-step test is skipped at gate level, where the registers have no names.
-- The command `python3 tools/maze.py frame out.png 0x2a 60` draws frame 60 with the inputs at
-  0x2a as a PNG, in the selected colours.
+    diagonal 1, drawn as /     (7 - u - v) modulo 8 is 0 or 1
+    diagonal 0, drawn as \     (u - v) modulo 8 is 0 or 1
 
-### The FPGA breakout
+The lines are therefore two squares thick. With big cells selected, a square is 4 x 4 pixels and the
+display shows every second column and row of the maze.
 
-Running `make` in `fpga/` builds the design for the Tiny Tapeout FPGA breakout (iCE40UP5K, the
-FabricFox pinout) with the OSS CAD Suite on the path, at a 25.175 MHz target, and
-`make upload PORT=<port>` there copies the bitstream to the board. The board's VGA Pmod then shows
-the same picture the chip will.
+![Big cells, yellow on dark green](maze-big.png)
+
+### Choosing the diagonal
+
+A cell must show the same diagonal in every frame, yet the maze must look random. The chip gets both
+from a hash: a fixed function that scrambles the cell's position into one bit.
+
+The position is an 11-bit word, `{row[4:0], col[5:0]}`. In the equations below, `^` is exclusive-or,
+and `rol(w, k)` rotates an 11-bit word left by `k` bits:
+
+    x = position ^ maze ^ block
+    y = x ^ (rol(x, 7) | rol(x, 8)) ^ rol(x, 2)
+    z = y ^ (rol(y, 1) & rol(y, 7))
+    diagonal = z[5] ^ (z[3] & z[9]) ^ (z[7] & z[8])
+             ^ (z[2] & (z[6] | z[10]))
+
+The word `maze` comes from the two maze select inputs, and is 0x000, 0x021, 0x402 or 0x423. The word
+`block` is the lower 11 bits of the shift register described below, 0x4E1 after reset. Changing
+either one gives a different maze.
+
+The first three cells of the top row after reset, with maze 0 selected, work out as follows:
+
+| Column | `x` | `y` | `z` | Diagonal | Notes |
+| :--------- | :-------- | :-------- | :-------- | :---------- | :----------------------------- |
+| 0 | 0x4E1 | 0x6B9 | 0x2DA | 1, `/` | The position is 0, so `x` is `block` |
+| 1 | 0x4E0 | 0x7BC | 0x1C5 | 0, `\` | |
+| 2 | 0x4E3 | 0x4B3 | 0x5F0 | 0, `\` | |
+
+### Scrolling
+
+The picture is 800 pixels wide, of which the display shows 640. A line of VGA is also 800 clocks
+long, including the part outside the visible area. The chip uses this to scroll without an adder.
+
+The counter `px` gives the horizontal position in the picture. It counts from 0 to 799 and wraps, in
+step with the counter `hc` that times the line. Once a frame, on the last line, `px` skips 799 and
+wraps one clock early. It is then one pixel ahead for the whole next frame, so the picture has moved
+one pixel to the left. The first two frames after reset show how:
+
+| Line | `px` at `hc` = 798 | `px` at `hc` = 799 | `px` at the next `hc` = 0 | Notes |
+| :---------------------- | :------- | :------- | :------- | :------------------------------ |
+| Frame 0, lines 0 to 523 | 798 | 799 | 0 | |
+| Frame 0, line 524 | 798 | 0 | 1 | The last line wraps one clock early |
+| Frame 1, line 0 | 799 | 0 | 1 | The display now starts at pixel 1 |
+
+This moves the maze 60 pixels a second. The hold input prevents the early wrap, so the picture stops
+where it is.
+
+### Keeping the maze from repeating
+
+With only the position in the hash, the same 800 pixels would come around every 13 seconds. The
+chip avoids this by treating the maze as a long strip of blocks, each 800 pixels wide, and giving
+each block its own number in the hash.
+
+The number comes from a 16-bit linear feedback shift register (LFSR), which starts at 0xACE1. It
+shifts left, and the bit shifted in is the exclusive-or of bits 15, 13, 12 and 10. The second block
+is therefore 0x59C3.
+
+Two blocks are usually on the display at once. Pixels before `px` wraps belong to the current block,
+and pixels after it belong to the next one. A flag records the wrap, and the hash then uses the
+LFSR's next value. New cells therefore enter from the right with no visible seam.
+
+After 799 frames the old block has left the display and the LFSR steps. It goes through 65,535
+values, so the maze repeats after about ten days.
+
+### Display timing
+
+| Counter | Visible | Front porch | Sync | Back porch | Total | Notes |
+| :---------------- | :----------- | :--------- | :------- | :--------- | :----------- | :-------------------------------- |
+| Horizontal | 640 | 16 | 96 | 48 | 800 clocks | HSYNC is low for pixels 656 to 751 |
+| Vertical | 480 | 10 | 2 | 33 | 525 lines | VSYNC is low for lines 490 and 491 |
+
+All eight outputs pass through a register, so they appear one clock after the counters change. The
+color outputs are 0 outside the visible area.
+
+### Colors
+
+Each color has two bits for red, green and blue.
+
+| Code | Maze color | R, G, B | Background color | R, G, B | Notes |
+| :------- | :------------- | :------------- | :---------------- | :------------- | :------------------- |
+| 0 | Light blue | 01, 01, 11 | Blue | 00, 00, 10 | All inputs low |
+| 1 | White | 11, 11, 11 | Black | 00, 00, 00 | |
+| 2 | Yellow | 11, 11, 00 | Dark green | 00, 01, 00 | |
+| 3 | Green | 00, 11, 00 | Dark red | 01, 00, 00 | |
+
+## How to test
+
+**In a browser.** Open the design in the
+[VGA Playground](https://vga-playground.com/?repo=https://github.com/kdp1965/ttihp27a-um-pettit-micro-maze-7t).
+
+**On the chip.** Micro Maze is one of three designs on the
+[7T projects tile](https://github.com/kdp1965/ttihp27a-um-pettit-7t-projects).
+
+1. Plug a Tiny VGA Pmod into the demo board's output port and connect a VGA monitor.
+2. Run these commands on the demo board, where `tt` is the demo board object:
+
+   ```
+   from ttboard.mode import RPMode
+   tt.shuttle.tt_um_pettit_7t_projects.enable()
+   tt.mode = RPMode.ASIC_RP_CONTROL
+   tt.reset_project(True)
+   tt.uio_oe_pico.value = 0xC0
+   tt.uio_in.value = 0x00
+   tt.ui_in.value = 0x00
+   tt.clock_project_PWM(25_175_000)
+   tt.reset_project(False)
+   ```
+
+   Writing 0xC0 to `uio_oe_pico` makes the board drive `uio[7:6]`, and the 0x00 after it selects
+   Micro Maze. A light blue maze on a blue background scrolls to the left.
+
+3. Change the inputs to try the other settings. For example, `tt.ui_in.value = 0x2A` shows big
+   yellow cells on dark green.
+
+**NOTE:** The reset is synchronous. The clock must run for at least one cycle while the reset is
+low. The picture after a reset is always the same.
+
+**NOTE:** The clock does not have to be exact. At 25 MHz the display runs at 59.5 Hz instead of
+59.9 Hz, which most monitors accept.
 
 ## External hardware
 
-- A Tiny VGA Pmod on the output port.
-- A VGA monitor.
+- A [Tiny VGA Pmod](https://github.com/mole99/tiny-vga) on the output port
+- A VGA monitor

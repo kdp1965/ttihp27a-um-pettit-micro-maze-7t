@@ -3,10 +3,10 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * tt_um_pettit_micro_maze_7t - an endless maze scrolling across a VGA display,
- * for the Tiny Tapeout micro tile (clk, rst_n, ui_in and uo_out only): the
- * gf180mcu design (ttgf26e-um-pettit-micro-maze) unchanged, hardened on IHP
- * sg13cmos5l in Michael Bell's seven-track cell library for the lower right
- * micro slot of the 7T projects tile (ttihp27a-um-pettit-7t-projects).
+ * for the Tiny Tapeout micro tile (clk, rst_n, ui_in and uo_out only),
+ * hardened on IHP sg13cmos5l in Michael Bell's seven-track cell library for
+ * the lower right micro slot of the 7T projects tile
+ * (ttihp27a-um-pettit-7t-projects).
  *
  * 640x480 at 60 Hz from a 25.175 MHz clock (25 MHz works on most monitors),
  * on the TinyVGA Pmod pinout, in one of four colours on one of four.
@@ -104,9 +104,9 @@ module tt_um_pettit_micro_maze_7t (
 
   // which diagonal: the 11 bits of the cell's place, with the seed and the
   // block XORed in, through two rounds of rotate, OR or AND, and XOR, then a
-  // few products of the result.  One round (the gf180 design) is quadratic in
-  // the place, and a quadratic function's differences are affine: cells four
-  // rows apart agreed 70% of the time and the maze was all chevrons.  The
+  // few products of the result.  One round alone is quadratic in the place,
+  // and a quadratic function's differences are affine: cells four rows apart
+  // would agree 70% of the time and the maze would be all chevrons.  The
   // second round makes it degree 4 before the products, and the window's
   // agreement at every lag up to 6 is within 0.07 of a coin's for all 2048
   // values of the XORed-in bits (tools/, the search of 2026-12-30).
