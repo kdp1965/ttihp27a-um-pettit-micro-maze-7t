@@ -21,7 +21,7 @@ a frame. The inputs select the two colours, the size of the cells and one of fou
 [The datasheet](docs/info.md) describes the hash, the scrolling, the block, the timing and the
 pins.
 
-**[Open it in the VGA Playground](https://vga-playground.com/?repo=https://github.com/kdp1965/ttihp26a-um-pettit-micro-maze-7t)**.
+**[Open it in the VGA Playground](https://vga-playground.com/?repo=https://github.com/kdp1965/ttihp27a-um-pettit-micro-maze-7t)**.
 
 ## The 7T port
 
